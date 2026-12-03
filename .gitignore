@@ -2,3 +2,4 @@
 logs/
 data/*.csv
 __pycache__/
+mlflow_data/
