@@ -12,13 +12,22 @@ import pandas as pd
 from dotenv import load_dotenv
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
-from sklearn.metrics import recall_score
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 from sklearn.model_selection import train_test_split
 
-TARGET = "default"
-EXPERIMENT = "credit-default"
-MODEL_NAME = "credit-default-model"
-METRIC = "recall"
+TARGET = "Bankrupt?"
+EXPERIMENT = "bankruptcy"
+MODEL_NAME = "bankruptcy-model"
+METRIC = "recall"  # métrique choisie par le groupe : doit être une clé de SCORERS
+
+# Même nom que la métrique loggée par train.py -> fonction pour rescorer le champion.
+# (Pas d'"auc" : le modèle pyfunc ne renvoie que des classes, pas de probabilités.)
+SCORERS = {
+    "recall": recall_score,
+    "precision": lambda y, p: precision_score(y, p, zero_division=0),
+    "f1": lambda y, p: f1_score(y, p, zero_division=0),
+    "accuracy": accuracy_score,
+}
 
 load_dotenv()
 
@@ -49,7 +58,7 @@ def register_if_better(data_path, ref_path, test_size=0.3):
         _, X_test, _, y_test = train_test_split(X, y, test_size=test_size,
                                                 random_state=42, stratify=y)
         model = mlflow.pyfunc.load_model(f"models:/{MODEL_NAME}@champion")
-        champion_score = recall_score(y_test, model.predict(X_test))
+        champion_score = SCORERS[METRIC](y_test, model.predict(X_test))
         print(f"Champion : version {champion.version} ({METRIC} = {champion_score:.3f} sur les mêmes données)")
         better = challenger_score > champion_score
 
@@ -68,7 +77,7 @@ def register_if_better(data_path, ref_path, test_size=0.3):
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default="data/credit_clean.csv")
+    parser.add_argument("--data", default="data/bankruptcy_clean.csv")
     parser.add_argument("--ref", default="data/reference.csv")
     return parser.parse_args()
 
