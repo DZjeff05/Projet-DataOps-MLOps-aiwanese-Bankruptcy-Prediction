@@ -29,7 +29,7 @@ REFERENCE = "data/reference.csv"      # copie écrite par register_if_better (ut
         "raw_file": Param("data/taiwan_bankruptcy.csv", type="string",
                           description="Fichier brut à traiter"),
         # Bonus 3 : liste déroulante du modèle dans le formulaire « Déclencher »
-        "model": Param("logreg", type="string", enum=["logreg", "rf"],
+        "model": Param("logreg", type="string", enum=["logreg", "rf", "hgb"],
                        description="Modèle à entraîner (challenger)"),
     },
 )

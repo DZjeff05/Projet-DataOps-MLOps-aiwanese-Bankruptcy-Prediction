@@ -5,7 +5,7 @@ import mlflow
 import mlflow.sklearn
 import pandas as pd
 from dotenv import load_dotenv
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, f1_score, precision_score,
                              recall_score, roc_auc_score)
@@ -24,7 +24,7 @@ load_dotenv()
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", default="data/bankruptcy_clean.csv")
-    parser.add_argument("--model", default="logreg", choices=["logreg", "rf"])
+    parser.add_argument("--model", default="logreg", choices=["logreg", "rf", "hgb"])
     parser.add_argument("--class_weight", default="none", choices=["none", "balanced"])
     parser.add_argument("--test_size", type=float, default=0.3)
     parser.add_argument("--n_estimators", type=int, default=100)
@@ -37,6 +37,10 @@ def build_model(args):
     if args.model == "logreg":
         return make_pipeline(StandardScaler(),
                              LogisticRegression(class_weight=cw, max_iter=1000))
+    if args.model == "hgb":
+        # Gradient boosting : arbres construits les uns après les autres, chacun corrige les erreurs du précédent
+        return HistGradientBoostingClassifier(max_depth=args.max_depth,
+                                              class_weight=cw, random_state=42)
     return RandomForestClassifier(n_estimators=args.n_estimators,
                                   max_depth=args.max_depth,
                                   class_weight=cw, random_state=42, n_jobs=-1)
@@ -77,7 +81,11 @@ def main():
         signature = mlflow.models.infer_signature(X_test, model.predict(X_test))
         info = mlflow.sklearn.log_model(model, name="model", signature=signature,
                                         input_example=X_test.head(3),
-                                        skops_trusted_types=["sklearn.tree._tree.Tree"])
+                                        # Types internes des arbres (rf, hgb) : sûrs ici, c'est nous qui créons le fichier
+                                        skops_trusted_types=[
+                                            "sklearn.tree._tree.Tree",
+                                            "sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor",
+                                        ])
         mlflow.set_tag("model_uri", info.model_uri)
 
         for k, v in metrics.items():
