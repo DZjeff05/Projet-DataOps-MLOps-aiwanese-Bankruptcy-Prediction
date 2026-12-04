@@ -67,6 +67,7 @@ Comparaison des réglages :
 
 Tout le pipeline tourne dans des conteneurs Docker, à partir du projet du TP 3 adapté à notre jeu de données.
 
+<<<<<<< HEAD
 | Élément | Rôle |
 |---|---|
 | `Dockerfile` | Image Airflow 3.4.0 + MLflow 3.18.0 + scikit-learn 1.9.1 (versions figées, identiques pour tout le groupe) |
@@ -130,6 +131,28 @@ Le DAG est planifié chaque mois (`@monthly`) et peut aussi être lancé à la m
 | [07](captures/07_mlflow_compare.png) | Comparaison des 2 runs : tableau des métriques |
 | [08](captures/08_mlflow_compare.png) | Comparaison des 2 runs : graphique en coordonnées parallèles |
 | [09](captures/09_mlflow_experience.png) | Tous les runs de l'expérience, y compris ceux lancés par le DAG |
+=======
+## Bonus : contrôle de la dérive des données (`scripts/check_drift.py`)
+
+Le DAG enchaîne `prepare_data → check_drift → train → register_if_better`. La tâche `check_drift` compare le nouveau lot aux données du dernier entraînement (`data/reference.csv`). Pour chaque variable, elle mesure l'écart des moyennes en nombre d'écarts-types. Le `drift_score` est l'écart de la variable qui a le plus bougé.
+
+- `drift_score` > seuil (paramètre `drift_threshold`, 0,2 par défaut) : dérive détectée, on réentraîne.
+- Sinon : `train` et `register_if_better` sont sautés (*skipped*) et le champion reste en service.
+- Premier passage (pas encore de référence) : on entraîne.
+- Paramètre `force_train` : entraîner même sans dérive, par exemple pour comparer un autre modèle sur les mêmes données.
+
+Chaque contrôle est enregistré dans l'expérience MLflow `bankruptcy-monitoring` (score global, score par variable, taux de faillite du lot).
+
+### Démonstration
+
+```bash
+docker compose exec airflow-worker python scripts/simulate_batch.py --mode normal   # -> data/lot_normal.csv
+docker compose exec airflow-worker python scripts/simulate_batch.py --mode crise    # -> data/lot_crise.csv
+```
+
+Déclencher ensuite le DAG avec `raw_file` = `data/lot_normal.csv` (drift_score ≈ 0,04 : pas de dérive), puis `data/lot_crise.csv` (rentabilité en baisse, endettement en hausse, taux de faillite 7,8 % : drift_score ≈ 1,6, réentraînement).
+
+>>>>>>> 2b3499f3063b75ccf674a9b2e0ad2288fb19315f
 ## Liens
 
 - Code : [dépôt GitHub](https://github.com/DZjeff05/Projet-DataOps-MLOps-aiwanese-Bankruptcy-Prediction)
