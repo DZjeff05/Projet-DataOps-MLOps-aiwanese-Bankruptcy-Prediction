@@ -1,23 +1,20 @@
-"""prepare_data.py - Préparation du jeu de données credit-card-clients (script du TP 2, inchangé)."""
+"""prepare_data.py - Préparation du jeu de données taiwan_bankruptcy (script du TP 2, inchangé)."""
 import argparse
 
 import pandas as pd
 
-TARGET = "default"
-RAW_TARGET = "default payment next month"
+TARGET = "Bankrupt?"
 
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--raw", default="data/default_of_credit_card_clients.csv")
-    parser.add_argument("--out", default="data/credit_clean.csv")
+    parser.add_argument("--raw", default="data/taiwan_bankruptcy.csv")
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
-    df = pd.read_csv(args.raw, header=1, index_col=0, encoding="utf-8-sig")
-    df = df.rename(columns={RAW_TARGET: TARGET, "PAY_0": "PAY_1"})
+    df = pd.read_csv(args.raw)
 
     assert TARGET in df.columns, f"Colonne cible '{TARGET}' introuvable"
     assert df.isna().sum().sum() == 0, "Valeurs manquantes détectées"
