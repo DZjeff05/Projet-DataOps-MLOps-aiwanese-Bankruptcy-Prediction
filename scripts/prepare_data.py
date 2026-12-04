@@ -9,6 +9,7 @@ TARGET = "Bankrupt?"
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--raw", default="data/taiwan_bankruptcy.csv")
+    parser.add_argument("--out", default="data/bankruptcy_clean.csv")
     return parser.parse_args()
 
 
