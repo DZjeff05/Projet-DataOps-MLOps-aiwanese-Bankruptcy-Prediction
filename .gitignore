@@ -2,8 +2,6 @@
 logs/
 data/*.csv
 __pycache__/
-<<<<<<< Updated upstream
-=======
 mlflow_data/
 Projet final – Pipeline MLOps avec Airflow et MLflow (1).docx
->>>>>>> Stashed changes
+
