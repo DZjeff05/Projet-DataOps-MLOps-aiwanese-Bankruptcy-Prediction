@@ -28,6 +28,9 @@ REFERENCE = "data/reference.csv"      # copie écrite par register_if_better (ut
     params={
         "raw_file": Param("data/taiwan_bankruptcy.csv", type="string",
                           description="Fichier brut à traiter"),
+        # Bonus 3 : liste déroulante du modèle dans le formulaire « Déclencher »
+        "model": Param("logreg", type="string", enum=["logreg", "rf"],
+                       description="Modèle à entraîner (challenger)"),
     },
 )
 def bankruptcy_pipeline():
@@ -42,7 +45,7 @@ def bankruptcy_pipeline():
     # 2. Entraîner : train.py avec le réglage retenu par Jeff (À CONFIRMER après les 2 runs)
     train = BashOperator(
         task_id="train",
-        bash_command=f"python scripts/train.py --data {CLEAN} --model logreg --class_weight balanced",
+        bash_command=f"python scripts/train.py --data {CLEAN} --model {{{{ params.model }}}} --class_weight balanced",
         cwd=BASE,
     )
 
