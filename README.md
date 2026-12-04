@@ -67,7 +67,6 @@ Comparaison des réglages :
 
 Tout le pipeline tourne dans des conteneurs Docker, à partir du projet du TP 3 adapté à notre jeu de données.
 
-<<<<<<< HEAD
 | Élément | Rôle |
 |---|---|
 | `Dockerfile` | Image Airflow 3.4.0 + MLflow 3.18.0 + scikit-learn 1.9.1 (versions figées, identiques pour tout le groupe) |
@@ -91,17 +90,20 @@ docker compose up -d
 
 ### Le DAG `bankruptcy_pipeline`
 
-`prepare_data` → `train` → `register_if_better`
+`prepare_data` → `check_drift` → `train` → `register_if_better`
 
 | Tâche | Ce qu'elle fait |
 |---|---|
 | `prepare_data` | Lance `prepare_data.py` sur le fichier choisi au lancement |
+| `check_drift` | Compare le lot aux données de référence ; saute l'entraînement si aucune dérive n'est détectée, sauf si `force_train` est activé |
 | `train` | Lance `train.py` avec le réglage retenu (`--class_weight balanced`) ; le run est enregistré dans l'expérience MLflow `bankruptcy` |
 | `register_if_better` | Compare le nouveau modèle (challenger) au modèle en service (champion) **sur le même jeu de test**, et ne déplace l'alias `champion` que si le challenger a un recall **strictement** meilleur |
 
 Paramètres modifiables dans le formulaire *Déclencher*, sans toucher au code :
 - `raw_file` : le fichier à traiter (par défaut `data/taiwan_bankruptcy.csv`) ;
 - `model` : l'algorithme à entraîner, dans une liste déroulante (`logreg`, `rf`, `hgb`).
+- `drift_threshold` : seuil de dérive (0,2 par défaut) ;
+- `force_train` : entraîner même en l'absence de dérive.
 
 Le DAG est planifié chaque mois (`@monthly`) et peut aussi être lancé à la main.
 
@@ -117,6 +119,16 @@ Le DAG est planifié chaque mois (`@monthly`) et peut aussi être lancé à la m
 
 **Bonus 3 :** l'algorithme se choisit depuis le formulaire *Déclencher*. Le Random Forest, moins bon en recall, a été refusé automatiquement, sans intervention humaine.
 
+L’expérience MLflow est `bankruptcy`; le modèle du Registry est `bankruptcy-model`, avec l’alias `champion`. Le modèle est choisi au lancement du DAG (`logreg`, `rf` ou `hgb` pour HistGradientBoosting), toujours avec `class_weight=balanced`. Résultats sur le jeu complet (6 819 entreprises, même découpage) :
+
+| Modèle | Accuracy | Precision | Recall | F1 | AUC | Décision |
+|---|---:|---:|---:|---:|---:|---|
+| `logreg-balanced` | 0,875 | 0,166 | **0,712** | 0,269 | 0,883 | champion (version 1) |
+| `rf-balanced` | 0,967 | 0,491 | 0,394 | 0,437 | 0,942 | le champion reste |
+| `hgb-balanced` | 0,972 | 0,577 | 0,455 | 0,508 | **0,952** | le champion reste |
+
+Les modèles à base d’arbres classent mieux les entreprises (AUC, precision, F1 plus élevés), mais avec le seuil de décision par défaut (0,5) ils repèrent moins de faillites. Comme la règle champion / challenger porte sur le recall, la régression logistique reste en service.
+
 ### Preuves Airflow et MLflow
 
 | Capture | Contenu |
@@ -131,7 +143,7 @@ Le DAG est planifié chaque mois (`@monthly`) et peut aussi être lancé à la m
 | [07](captures/07_mlflow_compare.png) | Comparaison des 2 runs : tableau des métriques |
 | [08](captures/08_mlflow_compare.png) | Comparaison des 2 runs : graphique en coordonnées parallèles |
 | [09](captures/09_mlflow_experience.png) | Tous les runs de l'expérience, y compris ceux lancés par le DAG |
-=======
+
 ## Bonus : contrôle de la dérive des données (`scripts/check_drift.py`)
 
 Le DAG enchaîne `prepare_data → check_drift → train → register_if_better`. La tâche `check_drift` compare le nouveau lot aux données du dernier entraînement (`data/reference.csv`). Pour chaque variable, elle mesure l'écart des moyennes en nombre d'écarts-types. Le `drift_score` est l'écart de la variable qui a le plus bougé.
@@ -150,9 +162,15 @@ docker compose exec airflow-worker python scripts/simulate_batch.py --mode norma
 docker compose exec airflow-worker python scripts/simulate_batch.py --mode crise    # -> data/lot_crise.csv
 ```
 
-Déclencher ensuite le DAG avec `raw_file` = `data/lot_normal.csv` (drift_score ≈ 0,04 : pas de dérive), puis `data/lot_crise.csv` (rentabilité en baisse, endettement en hausse, taux de faillite 7,8 % : drift_score ≈ 1,6, réentraînement).
+Déclencher ensuite le DAG avec `raw_file` = `data/lot_normal.csv`, puis `data/lot_crise.csv`. Résultats obtenus :
 
->>>>>>> 2b3499f3063b75ccf674a9b2e0ad2288fb19315f
+| Lot | Taux de faillite | drift_score | Variable qui a le plus bougé | Résultat |
+|---|---:|---:|---|---|
+| `lot_normal.csv` | 3,2 % | 0,038 | Inventory/Current Liability | pas de dérive : `train` et `register_if_better` sautés |
+| `lot_crise.csv` | 7,8 % | 1,609 | Net Income to Total Assets | dérive : réentraînement (`hgb`, recall 0,414) ; le champion (recall 0,914 sur ce lot) reste en service |
+
+À noter : `register_if_better` copie toujours le lot entraîné dans `data/reference.csv`, même si le champion reste. Après la démo « crise », la référence est donc le lot de crise. Pour revenir à l'état initial, relancer le DAG sur `data/taiwan_bankruptcy.csv` (dérive détectée par rapport à la crise, donc réentraînement et nouvelle référence).
+
 ## Liens
 
 - Code : [dépôt GitHub](https://github.com/DZjeff05/Projet-DataOps-MLOps-aiwanese-Bankruptcy-Prediction)

@@ -58,7 +58,7 @@ def bankruptcy_pipeline():
             print("force_train activé : entraînement lancé malgré l'absence de dérive.")
         return drift or params["force_train"]
 
-    # 3. Entraîner : train.py avec le réglage retenu par Jeff (À CONFIRMER après les 2 runs)
+    # 3. Entraîner : train.py avec class_weight=balanced (recall 0,71 contre 0,18 sans pondération)
     train = BashOperator(
         task_id="train",
         bash_command=f"python scripts/train.py --data {CLEAN} --model {{{{ params.model }}}} --class_weight balanced",
