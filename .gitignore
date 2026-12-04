@@ -4,4 +4,4 @@ data/*.csv
 __pycache__/
 mlflow_data/
 Projet final – Pipeline MLOps avec Airflow et MLflow (1).docx
-
+airflow.cfg
