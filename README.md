@@ -8,13 +8,22 @@ Le jeu contient 6 819 entreprises et 95 indicateurs financiers. La cible `Bankru
 
 ## Métrique
 
-Le recall est privilégié : manquer une entreprise qui fera faillite est particulièrement coûteux. La précision est également suivie, car un grand nombre de fausses alertes rendrait les prédictions moins utiles. Avec une cible aussi déséquilibrée, l’accuracy seule ne décrit pas correctement la qualité du modèle.
+Les performances sont suivies avec cinq métriques complémentaires. L’**accuracy** mesure la part totale de prédictions correctes; avec seulement 3,2 % de faillites, elle peut toutefois être élevée même si le modèle manque la plupart des cas positifs. La **precision** indique quelle proportion des entreprises signalées comme faillites l’est réellement, tandis que le **recall** mesure la proportion des faillites effectivement détectées. Le **F1** résume l’équilibre entre precision et recall. Enfin, l’**AUC** mesure la capacité à classer les entreprises en faillite devant les autres, sans dépendre d’un seuil de décision précis.
+
+Le recall est privilégié, car une faillite non détectée constitue le risque principal pour cet usage. La precision reste importante pour limiter les fausses alertes; les résultats doivent donc être lus comme un compromis entre détection des faillites et fiabilité des alertes.
 
 ## Résultats MLflow
 
-Deux réglages de régression logistique ont été comparés sur le même découpage des données. Dans la comparaison affichée, `logreg-none` obtient un recall de **0,71212** et une précision de **0,36364**. `logreg-balanced` obtient un recall de **0,18182** et une précision de **0,16608**. Sur ces résultats, `logreg-none` est à privilégier pour le DAG, car il détecte davantage de cas de faillite.
+Deux réglages de régression logistique ont été comparés sur le même découpage des données : sans pondération des classes (`none`) et avec pondération (`balanced`).
 
-Les valeurs sont arrondies à cinq décimales. L’expérience contient d’autres runs; la comparaison présentée porte sur les deux réglages indiqués.
+| Réglage | Accuracy | Precision | Recall | F1 | AUC |
+|---|---:|---:|---:|---:|---:|
+| `logreg-none` | 0,963 | 0,364 | 0,182 | 0,242 | 0,889 |
+| `logreg-balanced` | 0,875 | 0,166 | 0,712 | 0,269 | 0,883 |
+
+La pondération `balanced` fait passer le recall d’environ 18 % à 71 % : davantage de faillites sont donc repérées. Cette hausse s’accompagne d’une precision plus faible (17 % contre 36 %), donc d’un plus grand nombre de fausses alertes, ainsi que d’une accuracy plus basse (88 % contre 96 %). Le F1 progresse légèrement (0,269 contre 0,242), alors que les AUC restent proches (0,883 et 0,889). Au vu de la priorité donnée à la détection des faillites, le réglage `logreg-balanced` est retenu pour le DAG, en acceptant ce compromis sur les fausses alertes.
+
+Les valeurs sont arrondies à trois décimales. L’expérience contient d’autres runs; le tableau reprend les deux essais comparés ci-dessus.
 
 ### Preuves MLflow
 
