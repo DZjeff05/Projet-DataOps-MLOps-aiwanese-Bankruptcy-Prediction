@@ -57,19 +57,69 @@ Les valeurs sont arrondies à trois décimales. L’expérience contient d’aut
 
 Runs de l’expérience :
 
-![Expérience MLflow avec les runs](captures/05_mlflow_experience.png)
+![Expérience MLflow avec les runs](captures/02_mlflow_dagshub.png)
 
 Comparaison des réglages :
 
-![Comparaison MLflow des runs logreg](captures/06_mlflow_compare.png)
+![Comparaison MLflow des runs logreg](captures/07_mlflow_compare.png)
 
-## Pipeline et modèle
+## Infrastructure et orchestration (Airflow + Docker)
 
-Le DAG `bankruptcy_pipeline` enchaîne la préparation des données, le contrôle de dérive, l’entraînement et l’enregistrement du modèle lorsqu’il surpasse le champion courant. L’expérience MLflow est `bankruptcy`; le modèle du Registry est `bankruptcy-model`, avec l’alias `champion`.
+Tout le pipeline tourne dans des conteneurs Docker, à partir du projet du TP 3 adapté à notre jeu de données.
 
-### Comparaison des trois modèles (champion / challenger)
+| Élément | Rôle |
+|---|---|
+| `Dockerfile` | Image Airflow 3.4.0 + MLflow 3.18.0 + scikit-learn 1.9.1 (versions figées, identiques pour tout le groupe) |
+| `docker-compose.yaml` | Lance Airflow (interface web, scheduler, worker…) ; partage `dags/`, `scripts/` et `data/` avec les conteneurs |
+| `.env` (non versionné) | Adresse du serveur MLflow DagsHub et identifiants, lus automatiquement par MLflow : aucun secret dans le code |
+| `dags/bankruptcy_pipeline.py` | Le DAG : il ne contient aucun code de machine learning, seulement l'ordre des étapes |
 
-Le modèle est choisi au lancement du DAG (`logreg`, `rf` ou `hgb` pour HistGradientBoosting), toujours avec `class_weight=balanced`. Résultats sur le jeu complet (6 819 entreprises, même découpage) :
+### Lancer le projet
+
+1. Copier `.env.example` en `.env` et y renseigner un token DagsHub ayant accès au dépôt `bankruptcy-mlops`.
+2. Placer `taiwan_bankruptcy.csv` (le `data.csv` du jeu UCI, renommé) dans `data/`.
+3. Dans un terminal ouvert dans le dossier du projet :
+
+```bash
+docker compose build
+docker compose up airflow-init
+docker compose up -d
+```
+
+4. Interface Airflow : http://localhost:8080 (airflow / airflow), DAG `bankruptcy_pipeline`.
+
+### Le DAG `bankruptcy_pipeline`
+
+`prepare_data` → `check_drift` → `train` → `register_if_better`
+
+| Tâche | Ce qu'elle fait |
+|---|---|
+| `prepare_data` | Lance `prepare_data.py` sur le fichier choisi au lancement |
+| `check_drift` | Compare le lot aux données de référence ; saute l'entraînement si aucune dérive n'est détectée, sauf si `force_train` est activé |
+| `train` | Lance `train.py` avec le réglage retenu (`--class_weight balanced`) ; le run est enregistré dans l'expérience MLflow `bankruptcy` |
+| `register_if_better` | Compare le nouveau modèle (challenger) au modèle en service (champion) **sur le même jeu de test**, et ne déplace l'alias `champion` que si le challenger a un recall **strictement** meilleur |
+
+Paramètres modifiables dans le formulaire *Déclencher*, sans toucher au code :
+- `raw_file` : le fichier à traiter (par défaut `data/taiwan_bankruptcy.csv`) ;
+- `model` : l'algorithme à entraîner, dans une liste déroulante (`logreg`, `rf`, `hgb`).
+- `drift_threshold` : seuil de dérive (0,2 par défaut) ;
+- `force_train` : entraîner même en l'absence de dérive.
+
+Le DAG est planifié chaque mois (`@monthly`) et peut aussi être lancé à la main.
+
+### Champion / challenger : les lancements
+
+| Lancement | Paramètres | Recall du challenger | Décision de `register_if_better` |
+|---|---|---:|---|
+| 1 (planifié) | `logreg` | 0,712 | Aucun champion : le challenger devient **`bankruptcy-model` version 1** |
+| 2 (manuel) | `logreg`, mêmes paramètres | 0,712 | Champion évalué à 0,712 sur les mêmes données : **le champion reste en service** |
+| Bonus 3 (manuel) | `rf` | 0,394 | Moins bon que le champion (0,712) : **le champion reste en service** |
+
+**Pourquoi le 2ᵉ lancement ne crée pas de nouvelle version :** mêmes données, même découpage (`random_state=42`) et même algorithme donnent le même modèle, donc le même recall (0,712). La règle exige un score strictement meilleur (`>`) : un modèle équivalent ne remplace pas celui en service, ce qui évite des versions inutiles.
+
+**Bonus 3 :** l'algorithme se choisit depuis le formulaire *Déclencher*. Le Random Forest, moins bon en recall, a été refusé automatiquement, sans intervention humaine.
+
+L’expérience MLflow est `bankruptcy`; le modèle du Registry est `bankruptcy-model`, avec l’alias `champion`. Le modèle est choisi au lancement du DAG (`logreg`, `rf` ou `hgb` pour HistGradientBoosting), toujours avec `class_weight=balanced`. Résultats sur le jeu complet (6 819 entreprises, même découpage) :
 
 | Modèle | Accuracy | Precision | Recall | F1 | AUC | Décision |
 |---|---:|---:|---:|---:|---:|---|
@@ -78,6 +128,21 @@ Le modèle est choisi au lancement du DAG (`logreg`, `rf` ou `hgb` pour HistGrad
 | `hgb-balanced` | 0,972 | 0,577 | 0,455 | 0,508 | **0,952** | le champion reste |
 
 Les modèles à base d’arbres classent mieux les entreprises (AUC, precision, F1 plus élevés), mais avec le seuil de décision par défaut (0,5) ils repèrent moins de faillites. Comme la règle champion / challenger porte sur le recall, la régression logistique reste en service.
+
+### Preuves Airflow et MLflow
+
+| Capture | Contenu |
+|---|---|
+| [01](captures/01_airflow_graph.png) | Graph du DAG : 3 tâches en succès (lancement 1) |
+| [02](captures/02_mlflow_dagshub.png) | Expérience `bankruptcy` sur MLflow DagsHub : les 2 runs comparés |
+| [03](captures/03_airflow_log_register_is_better_lancement_1.png) | Log de `register_if_better`, lancement 1 : premier champion (version 1) |
+| [04](captures/04_airflow_declencher.png) | Formulaire *Déclencher* avec les paramètres `raw_file` et `model` |
+| [04b](captures/04b_airflow_log_register_is_better_lancement_2.png) | Log de `register_if_better`, lancement 2 : le champion reste en service |
+| [05](captures/05_liste_modele.jpg) | Bonus 3 : liste déroulante `model` |
+| [06](captures/06_mlflow_champion.png) | `bankruptcy-model` dans le Registry, alias `champion` sur la version 1 |
+| [07](captures/07_mlflow_compare.png) | Comparaison des 2 runs : tableau des métriques |
+| [08](captures/08_mlflow_compare.png) | Comparaison des 2 runs : graphique en coordonnées parallèles |
+| [09](captures/09_mlflow_experience.png) | Tous les runs de l'expérience, y compris ceux lancés par le DAG |
 
 ## Bonus : contrôle de la dérive des données (`scripts/check_drift.py`)
 
