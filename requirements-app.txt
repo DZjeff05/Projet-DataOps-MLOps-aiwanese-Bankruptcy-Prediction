@@ -1,0 +1,4 @@
+# Dépendances de l'application Streamlit (bonus 2), à installer hors de Docker.
+# Séparées de requirements.txt pour ne pas reconstruire l'image Airflow.
+-r requirements.txt
+streamlit
