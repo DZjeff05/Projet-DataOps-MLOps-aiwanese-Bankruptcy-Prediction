@@ -67,6 +67,26 @@ Comparaison des réglages :
 
 Le DAG `bankruptcy_pipeline` enchaîne la préparation des données, l’entraînement et l’enregistrement du modèle lorsqu’il surpasse le champion courant. L’expérience MLflow est `bankruptcy`; le modèle du Registry est `bankruptcy-model`, avec l’alias `champion`.
 
+## Bonus : contrôle de la dérive des données (`scripts/check_drift.py`)
+
+Le DAG enchaîne `prepare_data → check_drift → train → register_if_better`. La tâche `check_drift` compare le nouveau lot aux données du dernier entraînement (`data/reference.csv`). Pour chaque variable, elle mesure l'écart des moyennes en nombre d'écarts-types. Le `drift_score` est l'écart de la variable qui a le plus bougé.
+
+- `drift_score` > seuil (paramètre `drift_threshold`, 0,2 par défaut) : dérive détectée, on réentraîne.
+- Sinon : `train` et `register_if_better` sont sautés (*skipped*) et le champion reste en service.
+- Premier passage (pas encore de référence) : on entraîne.
+- Paramètre `force_train` : entraîner même sans dérive, par exemple pour comparer un autre modèle sur les mêmes données.
+
+Chaque contrôle est enregistré dans l'expérience MLflow `bankruptcy-monitoring` (score global, score par variable, taux de faillite du lot).
+
+### Démonstration
+
+```bash
+docker compose exec airflow-worker python scripts/simulate_batch.py --mode normal   # -> data/lot_normal.csv
+docker compose exec airflow-worker python scripts/simulate_batch.py --mode crise    # -> data/lot_crise.csv
+```
+
+Déclencher ensuite le DAG avec `raw_file` = `data/lot_normal.csv` (drift_score ≈ 0,04 : pas de dérive), puis `data/lot_crise.csv` (rentabilité en baisse, endettement en hausse, taux de faillite 7,8 % : drift_score ≈ 1,6, réentraînement).
+
 ## Liens
 
 - Code : [dépôt GitHub](https://github.com/DZjeff05/Projet-DataOps-MLOps-aiwanese-Bankruptcy-Prediction)
