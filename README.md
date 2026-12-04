@@ -1,46 +1,37 @@
-# TP 3 – MLflow dans Airflow (entraînement continu + monitoring)
+# Taiwanese Bankruptcy Prediction – Pipeline MLOps
 
-1. Copier `.env.example` en `.env` et remplir les 3 variables MLflow (les mêmes qu'au TP 2).
-2. Copier `default_of_credit_card_clients.csv` (TP 2) dans `data/`.
-3. `docker compose up airflow-init` puis `docker compose up -d --build`
-4. Interface Airflow : http://localhost:8080 (airflow / airflow), DAG `credit_pipeline`.
+Pipeline de prédiction du risque de faillite d’entreprises taïwanaises. Les données sont préparées avec `scripts/prepare_data.py`, les modèles sont entraînés et suivis dans MLflow, puis Airflow orchestre les étapes jusqu’à l’enregistrement du modèle retenu.
 
-Pipeline : prepare_data -> check_drift -> train -> register_if_better
-Lots de démonstration : `docker compose exec airflow-worker python scripts/simulate_batch.py --mode normal` (ou `--mode crise`)
+## Données
 
-## Préparation des données (`scripts/prepare_data.py`)
+Le jeu contient 6 819 entreprises et 95 indicateurs financiers. La cible `Bankrupt?` identifie les faillites; elles représentent environ 3,2 % des observations. Le script de préparation vérifie la présence de la cible, l’absence de valeurs manquantes et le codage binaire avant d’écrire `data/bankruptcy_clean.csv`.
 
-Première tâche du DAG `bankruptcy_pipeline` (`prepare_data`). Elle lit le jeu de données brut *Taiwanese Bankruptcy Prediction*, vérifie sa qualité, puis écrit une version « propre » utilisée par l'étape d'entraînement.
+## Métrique
 
-### Utilisation
+Le recall est privilégié : manquer une entreprise qui fera faillite est particulièrement coûteux. La précision est également suivie, car un grand nombre de fausses alertes rendrait les prédictions moins utiles. Avec une cible aussi déséquilibrée, l’accuracy seule ne décrit pas correctement la qualité du modèle.
 
-```bash
-python scripts/prepare_data.py --raw data/taiwan_bankruptcy.csv --out data/bankruptcy_clean.csv
-```
+## Résultats MLflow
 
-| Argument | Valeur par défaut | Rôle |
-|----------|-------------------|------|
-| `--raw`  | `data/taiwan_bankruptcy.csv` | Fichier CSV brut en entrée |
-| `--out`  | `data/bankruptcy_clean.csv`  | Fichier CSV préparé en sortie |
+Deux réglages de régression logistique ont été comparés sur le même découpage des données. Dans la comparaison affichée, `logreg-none` obtient un recall de **0,71212** et une précision de **0,36364**. `logreg-balanced` obtient un recall de **0,18182** et une précision de **0,16608**. Sur ces résultats, `logreg-none` est à privilégier pour le DAG, car il détecte davantage de cas de faillite.
 
-Dans Airflow, le fichier d'entrée vient du paramètre `raw_file` du DAG et la sortie est le chemin `CLEAN` défini dans `dags/bankruptcy_pipeline.py`.
+Les valeurs sont arrondies à cinq décimales. L’expérience contient d’autres runs; la comparaison présentée porte sur les deux réglages indiqués.
 
-### Contrôles de qualité
+### Preuves MLflow
 
-Le script s'arrête avec une erreur (et la tâche Airflow échoue) si l'un de ces contrôles échoue :
+Runs de l’expérience :
 
-1. **Colonne cible présente** : la colonne `Bankrupt?` doit exister.
-2. **Aucune valeur manquante** dans tout le jeu de données.
-3. **Cible binaire** : `Bankrupt?` ne prend que les valeurs `0` (pas de faillite) ou `1` (faillite).
+![Expérience MLflow avec les runs](captures/05_mlflow_experience.png)
 
-Les données ne sont pas transformées : ces contrôles servent de garde-fou avant l'entraînement, pour qu'un lot de données corrompu ne produise pas de modèle.
+Comparaison des réglages :
 
-### Sortie
+![Comparaison MLflow des runs logreg](captures/06_mlflow_compare.png)
 
-Le fichier préparé est écrit dans `--out`, et le script affiche un résumé du lot :
+## Pipeline et modèle
 
-```
-<n> lignes, <m> colonnes, taux de défaut = <x>% -> data/bankruptcy_clean.csv
-```
+Le DAG `bankruptcy_pipeline` enchaîne la préparation des données, l’entraînement et l’enregistrement du modèle lorsqu’il surpasse le champion courant. L’expérience MLflow est `bankruptcy`; le modèle du Registry est `bankruptcy-model`, avec l’alias `champion`.
 
-Le taux de défaut (proportion de `Bankrupt? = 1`) permet de repérer d'un coup d'œil un déséquilibre de classes inhabituel entre deux lots.
+## Liens
+
+- Code : [dépôt GitHub](https://github.com/DZjeff05/Projet-DataOps-MLOps-aiwanese-Bankruptcy-Prediction)
+- Expérience et modèles : [MLflow sur DagsHub](https://dagshub.com/DZjeff05/bankruptcy-mlops.mlflow)
+- Vidéo de présentation : à ajouter
