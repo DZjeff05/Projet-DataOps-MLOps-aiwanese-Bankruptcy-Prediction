@@ -4,7 +4,35 @@ Pipeline de prédiction du risque de faillite d’entreprises taïwanaises. Les 
 
 ## Données
 
-Le jeu contient 6 819 entreprises et 95 indicateurs financiers. La cible `Bankrupt?` identifie les faillites; elles représentent environ 3,2 % des observations. Le script de préparation vérifie la présence de la cible, l’absence de valeurs manquantes et le codage binaire avant d’écrire `data/bankruptcy_clean.csv`.
+Le jeu contient 6 819 entreprises et 95 indicateurs financiers. La cible `Bankrupt?` identifie les faillites.
+
+## Préparation des données (`scripts/prepare_data.py`)
+
+Première tâche du DAG `bankruptcy_pipeline` (`prepare_data`). Elle lit le jeu de données brut *Taiwanese Bankruptcy Prediction*, vérifie sa qualité, puis écrit une version « propre » utilisée par l'étape d'entraînement.
+
+### Utilisation
+
+```bash
+python scripts/prepare_data.py --raw data/taiwan_bankruptcy.csv --out data/bankruptcy_clean.csv
+```
+
+| Argument | Valeur par défaut | Rôle |
+|----------|-------------------|------|
+| `--raw`  | `data/taiwan_bankruptcy.csv` | Fichier CSV brut en entrée |
+| `--out`  | `data/bankruptcy_clean.csv`  | Fichier CSV préparé en sortie |
+
+Dans Airflow, le fichier d'entrée vient du paramètre `raw_file` du DAG et la sortie est le chemin `CLEAN` défini dans `dags/bankruptcy_pipeline.py`.
+
+### Contrôles de qualité
+
+Le script s'arrête avec une erreur (et la tâche Airflow échoue) si l'un de ces contrôles échoue :
+
+1. **Colonne cible présente** : la colonne `Bankrupt?` doit exister.
+2. **Aucune valeur manquante** dans tout le jeu de données.
+3. **Cible binaire** : `Bankrupt?` ne prend que les valeurs `0` (pas de faillite) ou `1` (faillite).
+
+Les données ne sont pas transformées : ces contrôles servent de garde-fou avant l'entraînement, pour qu'un lot de données corrompu ne produise pas de modèle.
+
 
 ## Métrique
 
