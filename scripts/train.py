@@ -13,8 +13,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-TARGET = "default"
-EXPERIMENT = "credit-default"
+TARGET = "Bankrupt?"
+EXPERIMENT = "bankruptcy"
 
 # Dans Airflow il n'y a pas de .env : load_dotenv() ne fait rien et MLflow lit
 # les variables MLFLOW_TRACKING_* définies dans le docker-compose.
@@ -23,7 +23,7 @@ load_dotenv()
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default="data/credit_clean.csv")
+    parser.add_argument("--data", default="data/bankruptcy_clean.csv")
     parser.add_argument("--model", default="logreg", choices=["logreg", "rf"])
     parser.add_argument("--class_weight", default="none", choices=["none", "balanced"])
     parser.add_argument("--test_size", type=float, default=0.3)
